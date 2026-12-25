@@ -1,0 +1,19 @@
+{
+  "name": "牧場顧問 CRM 與總覽",
+  "short_name": "牧場顧問CRM",
+  "description": "乳牛牧場巡場紀錄、乳品質與配方診斷、AI 顧問建議系統",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0d1210",
+  "theme_color": "#0d1210",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
