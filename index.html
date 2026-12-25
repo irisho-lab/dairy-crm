@@ -2888,6 +2888,7 @@
       geminiModel: 'gemini-3.8-flash',
       hasPwaPasscode: false,
       knowledgeBaseStats: null,
+      rationStandardInfo: null,
 
       // Suggestions collapse & Ration studio state
       expandedSuggestions: new Set(),
@@ -4005,11 +4006,16 @@
 
       const isFarmMode = state.rationMode === 'farm';
 
+      const stdInfo = state.rationStandardInfo;
+      const stdBanner = stdInfo && stdInfo.fileName
+        ? '⭐ 主標準：' + escapeHtml(stdInfo.fileName.replace(/\.xlsx$/i, '')) + '（共 ' + (stdInfo.metricsCount || '多') + ' 項指標）｜輔以台灣拉曼＋Dropbox 知識庫與國外權威網站'
+        : '⭐ 主標準：各階段乳牛配方營養建議（彭博 vs NRC2021）｜輔以台灣拉曼＋Dropbox 知識庫與國外權威網站';
+
       let html =
         '<div class="section-card" style="margin-bottom:16px;">' +
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
             '<h2 style="margin:0;font-size:1.1rem;font-weight:800;">🧪 AI 配方深度診斷</h2>' +
-            '<span style="font-size:0.78rem;color:var(--text-muted);">NASEM 2021 · 台灣拉曼＋Dropbox 知識庫 · 權威網站查證</span>' +
+            '<span style="font-size:0.78rem;color:var(--accent);font-weight:600;">' + stdBanner + '</span>' +
           '</div>' +
 
           '<div class="mode-switch-row">' +
@@ -5447,6 +5453,7 @@
       if (res.geminiModel) state.geminiModel = res.geminiModel;
       if (typeof res.hasPwaPasscode === 'boolean') state.hasPwaPasscode = res.hasPwaPasscode;
       if (res.knowledgeBaseStats !== undefined) state.knowledgeBaseStats = res.knowledgeBaseStats;
+      if (res.rationStandardInfo !== undefined) state.rationStandardInfo = res.rationStandardInfo;
       saveLocalCacheSnapshot(res);
       if (res.spreadsheetUrl) {
         const link = document.getElementById('sheetLinkBtn');
@@ -5646,13 +5653,17 @@
     function openAiSettingsModal() {
       const box = document.getElementById('aiKeyStatusBox');
       const kb = state.knowledgeBaseStats;
+      const std = state.rationStandardInfo;
+      const stdInfoHtml = std && std.fileName
+        ? '<div style="margin-top:6px;font-size:0.8rem;color:var(--accent);font-weight:600;">⭐ 配方主標準：' + escapeHtml(std.fileName) + '（更新 ' + escapeHtml(std.updatedAt || '') + '）</div>'
+        : '<div style="margin-top:6px;font-size:0.8rem;color:var(--accent);">⭐ 配方主標準：自動載入「各階段乳牛配方營養建議」最新檔</div>';
       const kbInfo = kb && kb.totalIndexed > 0
-        ? '<div style="margin-top:6px;font-size:0.8rem;color:var(--text-secondary);">📚 知識庫索引：台灣拉曼 + Dropbox 共 ' + kb.totalIndexed + ' 份（內文摘錄 ' + (kb.totalWithSnippet || 0) + ' 份，更新 ' + escapeHtml(kb.generatedAt || '') + '）</div>'
-        : '<div style="margin-top:6px;font-size:0.8rem;color:var(--text-muted);">📚 知識庫索引：尚未偵測到 knowledge_index.json</div>';
-      const webInfo = '<div style="margin-top:4px;font-size:0.78rem;color:var(--text-muted);">🌐 優先參考網站：Progressive Dairy / Canada、Penn State Extension、The Cattle Site、UW / Cornell Extension、Dairy Herd Management</div>';
+        ? '<div style="margin-top:4px;font-size:0.8rem;color:var(--text-secondary);">📚 輔助知識庫：台灣拉曼 + Dropbox 共 ' + kb.totalIndexed + ' 份（內文摘錄 ' + (kb.totalWithSnippet || 0) + ' 份）</div>'
+        : '<div style="margin-top:4px;font-size:0.8rem;color:var(--text-muted);">📚 輔助知識庫：尚未偵測到 knowledge_index.json</div>';
+      const webInfo = '<div style="margin-top:4px;font-size:0.78rem;color:var(--text-muted);">🌐 輔助參考網站：Progressive Dairy / Canada、Penn State Extension、The Cattle Site、UW / Cornell Extension、Dairy Herd Management</div>';
       box.innerHTML = (state.hasGeminiKey
         ? '<span style="color:var(--emerald);font-weight:700;">● 已啟用 Gemini API</span>（模型：' + escapeHtml(state.geminiModel) + '）'
-        : '<span style="color:var(--amber);font-weight:700;">● 尚未設定 Gemini API Key</span>（填入金鑰後即啟用配方深度診斷、看圖判讀與國外權威網站查證）') + kbInfo + webInfo;
+        : '<span style="color:var(--amber);font-weight:700;">● 尚未設定 Gemini API Key</span>（填入金鑰後即啟用配方深度診斷、看圖判讀與國外權威網站查證）') + stdInfoHtml + kbInfo + webInfo;
       document.getElementById('geminiApiKeyInput').value = '';
       const selEl = document.getElementById('geminiModelSelect');
       const hasOpt = Array.from(selEl.options).some(function (o) { return o.value === state.geminiModel; });
@@ -6280,6 +6291,7 @@
           geminiModel: res.geminiModel,
           hasPwaPasscode: res.hasPwaPasscode,
           knowledgeBaseStats: res.knowledgeBaseStats,
+          rationStandardInfo: res.rationStandardInfo,
           spreadsheetUrl: res.spreadsheetUrl,
           serverTime: res.serverTime
         };
@@ -6305,6 +6317,7 @@
         if (snap.geminiModel) state.geminiModel = snap.geminiModel;
         if (typeof snap.hasPwaPasscode === 'boolean') state.hasPwaPasscode = snap.hasPwaPasscode;
         if (snap.knowledgeBaseStats !== undefined) state.knowledgeBaseStats = snap.knowledgeBaseStats;
+        if (snap.rationStandardInfo !== undefined) state.rationStandardInfo = snap.rationStandardInfo;
         if (snap.spreadsheetUrl) {
           const link = document.getElementById('sheetLinkBtn');
           if (link) { link.href = snap.spreadsheetUrl; link.style.display = 'inline-flex'; }
