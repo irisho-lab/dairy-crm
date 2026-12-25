@@ -4007,15 +4007,23 @@
       const isFarmMode = state.rationMode === 'farm';
 
       const stdInfo = state.rationStandardInfo;
-      const stdBanner = stdInfo && stdInfo.fileName
-        ? '⭐ 主標準：' + escapeHtml(stdInfo.fileName.replace(/\.xlsx$/i, '')) + '（共 ' + (stdInfo.metricsCount || '多') + ' 項指標）｜輔以台灣拉曼＋Dropbox 知識庫與國外權威網站'
-        : '⭐ 主標準：各階段乳牛配方營養建議（彭博 vs NRC2021）｜輔以台灣拉曼＋Dropbox 知識庫與國外權威網站';
+      const kbInfoObj = state.knowledgeBaseStats;
+      const stdVerTag = stdInfo && stdInfo.version ? (stdInfo.version + '｜') : '';
+      const stdTimeTag = stdInfo && (stdInfo.updatedAt || stdInfo.dateLabel) ? (stdInfo.updatedAt || stdInfo.dateLabel) : '';
+      const stdLine = stdInfo && stdInfo.fileName
+        ? '⭐ 主標準：<strong>' + escapeHtml(stdInfo.fileName.replace(/\.xlsx$/i, '')) + '</strong>（' + escapeHtml(stdVerTag + stdTimeTag) + '）'
+        : '⭐ 主標準：各階段乳牛配方營養建議（彭博 vs NRC2021）';
+      const kbDateShort = (kbInfoObj && kbInfoObj.generatedAt) ? String(kbInfoObj.generatedAt).slice(0, 16) : '';
+      const auxLine = '📚 輔助：台灣拉曼＋Dropbox 知識庫' +
+        (kbInfoObj && kbInfoObj.totalIndexed ? '（' + kbInfoObj.totalIndexed + ' 份' + (kbDateShort ? '｜' + escapeHtml(kbDateShort) : '') + '）' : '') +
+        ' · 🌐 權威網站即時查證';
 
       let html =
         '<div class="section-card" style="margin-bottom:16px;">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
+          '<div style="display:flex;flex-direction:column;gap:5px;margin-bottom:12px;">' +
             '<h2 style="margin:0;font-size:1.1rem;font-weight:800;">🧪 AI 配方深度診斷</h2>' +
-            '<span style="font-size:0.78rem;color:var(--accent);font-weight:600;">' + stdBanner + '</span>' +
+            '<div style="font-size:0.78rem;color:var(--accent);line-height:1.45;">' + stdLine + '</div>' +
+            '<div style="font-size:0.75rem;color:var(--text-muted);line-height:1.4;">' + auxLine + '</div>' +
           '</div>' +
 
           '<div class="mode-switch-row">' +
@@ -5655,10 +5663,10 @@
       const kb = state.knowledgeBaseStats;
       const std = state.rationStandardInfo;
       const stdInfoHtml = std && std.fileName
-        ? '<div style="margin-top:6px;font-size:0.8rem;color:var(--accent);font-weight:600;">⭐ 配方主標準：' + escapeHtml(std.fileName) + '（更新 ' + escapeHtml(std.updatedAt || '') + '）</div>'
+        ? '<div style="margin-top:6px;font-size:0.8rem;color:var(--accent);font-weight:600;">⭐ 配方主標準：' + escapeHtml(std.fileName) + '（' + escapeHtml((std.version ? std.version + '｜' : '') + (std.updatedAt || std.dateLabel || '')) + '）</div>'
         : '<div style="margin-top:6px;font-size:0.8rem;color:var(--accent);">⭐ 配方主標準：自動載入「各階段乳牛配方營養建議」最新檔</div>';
       const kbInfo = kb && kb.totalIndexed > 0
-        ? '<div style="margin-top:4px;font-size:0.8rem;color:var(--text-secondary);">📚 輔助知識庫：台灣拉曼 + Dropbox 共 ' + kb.totalIndexed + ' 份（內文摘錄 ' + (kb.totalWithSnippet || 0) + ' 份）</div>'
+        ? '<div style="margin-top:4px;font-size:0.8rem;color:var(--text-secondary);">📚 輔助知識庫：台灣拉曼 + Dropbox 共 ' + kb.totalIndexed + ' 份（內文摘錄 ' + (kb.totalWithSnippet || 0) + ' 份｜' + escapeHtml((kb.generatedAt || '').slice(0, 16)) + '）</div>'
         : '<div style="margin-top:4px;font-size:0.8rem;color:var(--text-muted);">📚 輔助知識庫：尚未偵測到 knowledge_index.json</div>';
       const webInfo = '<div style="margin-top:4px;font-size:0.78rem;color:var(--text-muted);">🌐 輔助參考網站：Progressive Dairy / Canada、Penn State Extension、The Cattle Site、UW / Cornell Extension、Dairy Herd Management</div>';
       box.innerHTML = (state.hasGeminiKey
