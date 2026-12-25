@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dairy-crm-pwa-v17';
+const CACHE_NAME = 'dairy-crm-pwa-v18';
 const STATIC_ASSETS = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', function (event) {
