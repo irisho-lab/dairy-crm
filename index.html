@@ -1997,34 +1997,66 @@
       color: var(--text-primary);
     }
 
-    @media (max-width: 600px) {
+    .header-util-btns {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    @media (min-width: 681px) {
+      .header-inner .tab-switcher {
+        margin-left: auto;
+      }
+    }
+
+    @media (max-width: 680px) {
       .header-inner {
         padding: 8px 12px;
+        gap: 8px;
       }
-      .header-actions {
-        width: 100%;
-        justify-content: space-between;
-        gap: 6px;
-      }
-      .tab-switcher {
-        flex: 1;
+      .header-inner .brand-group {
+        order: 1;
+        flex: 1 1 auto;
         min-width: 0;
       }
+      .header-inner .header-util-btns {
+        order: 2;
+        flex-shrink: 0;
+      }
+      .header-inner .tab-switcher {
+        order: 3;
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
       .tab-btn {
-        flex: 1;
+        width: 100%;
         justify-content: center;
         white-space: nowrap;
-        font-size: 0.8rem;
-        padding: 6px 8px;
+        font-size: 0.82rem;
+        padding: 6px 4px;
         gap: 4px;
       }
       .icon-btn {
         min-width: 34px;
-        height: 36px;
-        padding: 0 8px;
+        height: 34px;
+        padding: 0 7px;
       }
       .sheet-label {
         display: none;
+      }
+      .farm-list-toolbar {
+        flex-wrap: nowrap;
+        gap: 6px;
+      }
+      .farm-list-toolbar .search-box {
+        flex: 1 1 0;
+        min-width: 0;
+      }
+      .farm-list-toolbar .btn {
+        flex-shrink: 0;
+        padding: 8px 10px;
       }
     }
   </style>
@@ -2220,21 +2252,21 @@
         </div>
       </div>
 
-      <div class="header-actions">
-        <nav class="tab-switcher" role="tablist">
-          <button type="button" class="tab-btn active" id="tabBtnCrm" onclick="switchTopTab('crm')">
-            <span>客戶 CRM</span>
-            <span class="nav-badge" id="navPendingBadge" style="display:none;">0</span>
-          </button>
-          <button type="button" class="tab-btn" id="tabBtnDashboard" onclick="switchTopTab('dashboard')">
-            <span>顧問總覽</span>
-            <span class="nav-badge" id="navAttentionBadge" style="display:none;">0</span>
-          </button>
-          <button type="button" class="tab-btn" id="tabBtnRation" onclick="switchTopTab('ration')">
-            <span>🧪 配方診斷</span>
-          </button>
-        </nav>
+      <nav class="tab-switcher" role="tablist">
+        <button type="button" class="tab-btn active" id="tabBtnCrm" onclick="switchTopTab('crm')">
+          <span>客戶 CRM</span>
+          <span class="nav-badge" id="navPendingBadge" style="display:none;">0</span>
+        </button>
+        <button type="button" class="tab-btn" id="tabBtnDashboard" onclick="switchTopTab('dashboard')">
+          <span>顧問總覽</span>
+          <span class="nav-badge" id="navAttentionBadge" style="display:none;">0</span>
+        </button>
+        <button type="button" class="tab-btn" id="tabBtnRation" onclick="switchTopTab('ration')">
+          <span>🧪 配方診斷</span>
+        </button>
+      </nav>
 
+      <div class="header-util-btns">
         <button type="button" class="icon-btn" id="aiSettingsBtn" onclick="openAiSettingsModal()" title="AI 建議引擎設定">⚙️</button>
         <button type="button" class="icon-btn" id="themeToggleBtn" onclick="toggleTheme()" title="切換深色／淺色模式">☀️</button>
         <a id="sheetLinkBtn" class="icon-btn" href="#" target="_blank" rel="noopener" style="display:none;" title="開啟 Google Sheets 資料庫">
@@ -2440,8 +2472,8 @@
               </div>
 
               <div class="field-block">
-                <label class="field-label" for="photoCaption">說明（選填，將帶入檔名或卡片標題）</label>
-                <input type="text" id="photoCaption" class="input" placeholder="例如：12月 DHI 報表、小牛區積水、TMR四段篩...">
+                <label class="field-label" for="photoCaption">說明／AI 解讀提示（上傳檔案或貼 Google Drive 連結時，AI 會自動讀內文並依此重點判讀）</label>
+                <input type="text" id="photoCaption" class="input" placeholder="例如：12月 DHI 報表請分析高產區體細胞與乳脂、TMR四段篩...">
               </div>
 
               <button type="button" id="uploadPhotoBtn" class="btn btn-primary btn-full" onclick="handleUploadPhotos()" disabled>
@@ -3234,6 +3266,18 @@
           '</div>' +
         '</div>';
 
+      // 3B-2. 各區與依配方乳量（由乳品質 Excel「各區乳量總覽」自動同步）
+      if (farm.zoneMilkSummary) {
+        html += '<div class="section-card">';
+        html +=
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
+            '<h3 class="section-heading" style="margin:0;">各區與依配方乳量</h3>' +
+            '<button type="button" class="btn btn-secondary btn-xs" onclick="openRationTabForFarm(\'' + escapeHtml(farm.farmName) + '\')">🧪 對照配方診斷</button>' +
+          '</div>';
+        html += renderFormattedSummary(farm.zoneMilkSummary);
+        html += '</div>';
+      }
+
       // 3C. 最新配方
       html += '<div class="section-card">';
       html +=
@@ -3998,6 +4042,7 @@
                 '｜SCC ' + escapeHtml(selectedFarmObj.scc || '—') +
               '</div>' +
               '<div style="margin-top:4px;"><strong>最新配方：</strong>' + escapeHtml(selectedFarmObj.latestRationName || '尚未同步配方檔') +
+                (selectedFarmObj.zoneMilkSummary ? ' · <span style="color:var(--emerald);font-weight:700;">已自動帶入各區／依配方乳量</span>' : '') +
                 (farmDhiCount > 0 ? ' · 已掛載 DHI ' + farmDhiCount + ' 份' : '') +
                 (farmPhotosCount > 0 ? ' · 現場照片 ' + farmPhotosCount + ' 張' : '') +
               '</div>' +
