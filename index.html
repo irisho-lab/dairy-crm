@@ -1419,6 +1419,54 @@
     .status-pill-warn { background: rgba(245, 158, 11, 0.18); color: var(--amber); }
     .status-pill-alert { background: rgba(244, 63, 94, 0.16); color: var(--rose); }
 
+    .ration-warn-banner {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(244, 63, 94, 0.12);
+      border: 1px solid rgba(244, 63, 94, 0.35);
+      color: var(--rose);
+      font-size: 0.82rem;
+      line-height: 1.5;
+      margin-bottom: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .ration-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-top: 8px;
+    }
+
+    .ration-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.78rem;
+      min-width: 580px;
+    }
+
+    .ration-table th, .ration-table td {
+      padding: 7px 9px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+      line-height: 1.4;
+    }
+
+    .ration-table th {
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .ration-table tr:last-child td {
+      border-bottom: none;
+    }
+
     @media (max-width: 520px) {
       .photo-pick-grid-3 { grid-template-columns: 1fr; }
     }
@@ -2897,6 +2945,8 @@
       rationFarmName: '',
       rationReport: null,
       rationReportFarm: '',
+      rationWarning: '',
+      rationLastExport: null,
 
       // Record form state
       selectedHerds: new Set(['小牛']),
@@ -2953,12 +3003,17 @@
       const el = document.createElement('div');
       el.className = 'toast' + (type ? ' ' + type : '');
       el.textContent = msg;
+      el.style.cursor = 'pointer';
+      el.title = '點擊關閉';
+      el.onclick = function () { el.remove(); };
       box.appendChild(el);
+      const duration = type === 'error' ? 8000 : 3000;
       setTimeout(function () {
+        if (!el.parentNode) return;
         el.style.opacity = '0';
         el.style.transition = 'opacity 0.25s ease';
-        setTimeout(function () { el.remove(); }, 260);
-      }, 2800);
+        setTimeout(function () { if (el.parentNode) el.remove(); }, 260);
+      }, duration);
     }
 
     /* ================= THEME ================= */
@@ -4083,40 +4138,128 @@
           '</div>';
       }
 
+      const defaultBucket = (selectedFarmObj && selectedFarmObj.bucketKg) ? selectedFarmObj.bucketKg : '200';
+      const defaultFeedNote = (selectedFarmObj && selectedFarmObj.feedingNotes)
+        ? selectedFarmObj.feedingNotes
+        : ((isFarmMode && state.rationFarmName === '豐樂牧場')
+          ? '第 5 區目前吃高產配方；因自動 TMR 拌料系統批次限制，機器人 6+7 區有部分 TMR 撥給第 3 區低產牛（未記錄重量），故機器人區帳面採食量略高估、低產區略低估。'
+          : '');
+
       html +=
+        '<details class="advanced-details" style="margin:2px 0;">' +
+          '<summary style="font-size:0.84rem;font-weight:700;">⚙️ 實測採食計算參數（山貓 1 斗 = ' + escapeHtml(defaultBucket) + ' kg）與現場拌料／撥料備註</summary>' +
+          '<div class="advanced-inner" style="padding-top:10px;display:flex;flex-direction:column;gap:8px;">' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+              '<label class="field-label" for="rationBucketKgInput" style="margin:0;">山貓 1 斗粗估原樣重 (kg)：</label>' +
+              '<input type="number" id="rationBucketKgInput" class="input" value="' + escapeHtml(defaultBucket) + '" min="50" max="600" step="10" style="width:110px;">' +
+              (isFarmMode && selectedFarmObj
+                ? '<button type="button" class="btn btn-secondary btn-xs" onclick="handleSaveFeedingSettings(this)">💾 儲存為本牧場預設</button>'
+                : '') +
+            '</div>' +
+            '<div class="field-block" style="margin:0;">' +
+              '<label class="field-label" for="rationFeedingNotesInput">現場分區配方對應／自動 TMR 撥料備註（自動帶給 AI 與 Excel 備註欄防誤判）</label>' +
+              '<textarea id="rationFeedingNotesInput" class="textarea" style="min-height:66px;" placeholder="例如：第 5 區吃高產配方；機器人區部分 TMR 撥給低產區未計重...">' + escapeHtml(defaultFeedNote) + '</textarea>' +
+            '</div>' +
+          '</div>' +
+        '</details>' +
         '<div class="field-block">' +
           '<label class="field-label" for="rationExtraInput">' + (isFarmMode ? '補充新配方數值／想測試的調整構想（選填）' : '貼上配方營養指標或原料組成（DMI、fNDF、CP、澱粉、原料公斤數...）*') + '</label>' +
           '<textarea id="rationExtraInput" class="textarea" style="min-height:84px;" placeholder="例如：DMI 24.5 kg、CP 16.5%、fNDF 20.5%、Starch 25%、玉米青貯 18 kg、苜蓿 3 kg、百慕達 2 kg、精料 11 kg..."></textarea>' +
         '</div>' +
         '<div class="field-block">' +
           '<label class="field-label" for="rationFocusGoal">本次重點診斷目標（選填）</label>' +
-          '<input type="text" id="rationFocusGoal" class="input" placeholder="例如：採食增加 10% 後如何調整能量密度、降飼料成本或拉升乳脂">' +
+          '<input type="text" id="rationFocusGoal" class="input" placeholder="例如：依實際採食量與各區乳量對照彭博標準，提出各階段配方修改建議">' +
         '</div>' +
         (isFarmMode && farmPhotosCount > 0
           ? '<label style="display:flex;align-items:center;gap:7px;font-size:0.8rem;color:var(--text-secondary);cursor:pointer;">' +
               '<input type="checkbox" id="rationIncludePhotos" checked style="width:16px;height:16px;accent-color:var(--accent);">' +
-              '<span>同時檢視本場最新照片（最多 10 張，如四段篩／糞便篩／拌料）</span>' +
+              '<span>同時檢視本場最新照片（最多 10 張，優先帶入拌料與剩量紀錄、四段篩、糞便篩）</span>' +
             '</label>'
           : '') +
         '<label style="display:flex;align-items:center;gap:7px;font-size:0.8rem;color:var(--text-secondary);cursor:pointer;">' +
           '<input type="checkbox" id="rationUseWeb" checked style="width:16px;height:16px;accent-color:var(--accent);">' +
           '<span>🌐 啟用權威乳牛推廣網站查證（Progressive Dairy / Penn State / The Cattle Site / UW / Cornell）</span>' +
         '</label>' +
-        '<button type="submit" id="runRationDiagBtn" class="btn btn-primary btn-full">🧪 執行 AI 配方深度體檢</button>' +
+        '<button type="submit" id="runRationDiagBtn" class="btn btn-primary btn-full">🧪 執行 AI 配方深度體檢（含實測採食與比對表）</button>' +
         '</form></div>';
 
       // 顯示最新診斷報告
       if (state.rationReport) {
         const rep = state.rationReport;
         const stCls = rep.overallStatus === '優良' ? 'status-pill-ok' : (rep.overallStatus === '建議調整' ? 'status-pill-alert' : 'status-pill-warn');
+        html += '<div class="section-card">';
+
+        if (state.rationWarning) {
+          html +=
+            '<div class="ration-warn-banner">' +
+              '<div><strong>⚠️ 注意：</strong>' + escapeHtml(state.rationWarning) + '</div>' +
+              '<div><button type="button" class="btn btn-secondary btn-xs" onclick="document.getElementById(\'runRationDiagBtn\').click()">↻ 重新執行 Gemini 分析</button></div>' +
+            '</div>';
+        }
+
         html +=
-          '<div class="section-card">' +
-            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
-              '<h3 class="section-heading" style="margin:0;">📋 ' + escapeHtml(state.rationReportFarm || '配方') + ' 體檢報告</h3>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
+            '<h3 class="section-heading" style="margin:0;">📋 ' + escapeHtml(state.rationReportFarm || '配方') + ' 體檢報告</h3>' +
+            '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+              '<button type="button" id="exportRationExcelBtn" class="btn btn-primary btn-xs" onclick="handleExportRationExcel(this)">📥 匯出比對 Excel（下載＋存 Drive）</button>' +
               '<span class="badge ' + stCls + '" style="font-weight:800;">' + escapeHtml(rep.overallStatus || '體檢完成') + '</span>' +
             '</div>' +
-            '<div style="font-size:0.93rem;font-weight:700;color:var(--text-primary);line-height:1.5;margin-bottom:8px;">' + escapeHtml(rep.headline || '') + '</div>' +
-            '<div style="font-size:0.76rem;color:var(--text-muted);margin-bottom:12px;">' + escapeHtml(rep.sourceLabel || '') + '</div>';
+          '</div>';
+
+        if (state.rationLastExport && state.rationLastExport.fileName) {
+          html +=
+            '<div style="padding:8px 10px;border-radius:10px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);font-size:0.8rem;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+              '<span>✅ 已匯出並存檔：<strong>' + escapeHtml(state.rationLastExport.fileName) + '</strong>（Drive：' + escapeHtml(state.rationLastExport.folderName || '雲端資料夾') + '）</span>' +
+              (state.rationLastExport.driveUrl ? '<a href="' + escapeHtml(state.rationLastExport.driveUrl) + '" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700;text-decoration:none;">在 Drive 開啟 ↗</a>' : '') +
+            '</div>';
+        }
+
+        html +=
+          '<div style="font-size:0.93rem;font-weight:700;color:var(--text-primary);line-height:1.5;margin-bottom:8px;">' + escapeHtml(rep.headline || '') + '</div>' +
+          '<div style="font-size:0.76rem;color:var(--text-muted);margin-bottom:12px;">' + escapeHtml(rep.sourceLabel || '') + '</div>';
+
+        if (Array.isArray(rep.stageOverview) && rep.stageOverview.length > 0) {
+          html +=
+            '<h4 style="margin:12px 0 4px;font-size:0.9rem;font-weight:800;">各階段乳量與實測採食對照（1 斗 = ' + escapeHtml(rep.bucketKg || 200) + ' kg）</h4>' +
+            '<div class="ration-table-wrap"><table class="ration-table">' +
+              '<thead><tr><th>階段</th><th>頭數</th><th>DIM</th><th>實測均產</th><th>設計 DMI</th><th>實測 DMI</th><th>ME Milk</th><th>備註／調整重點</th></tr></thead><tbody>' +
+              rep.stageOverview.map(function (st) {
+                return '<tr>' +
+                  '<td><strong>' + escapeHtml(st.stage || '') + '</strong></td>' +
+                  '<td>' + escapeHtml(st.heads || '') + '</td>' +
+                  '<td>' + escapeHtml(st.dim || '') + '</td>' +
+                  '<td>' + escapeHtml(st.actualMilk || '') + '</td>' +
+                  '<td>' + escapeHtml(st.designDmi || '') + '</td>' +
+                  '<td style="color:var(--accent);font-weight:700;">' + escapeHtml(st.actualDmi || '') + '</td>' +
+                  '<td>' + escapeHtml(st.meMilk || '') + '</td>' +
+                  '<td>' + escapeHtml(st.note || st.milkGap || '') + '</td>' +
+                '</tr>';
+              }).join('') +
+            '</tbody></table></div>';
+        }
+
+        if (Array.isArray(rep.nutrientCompareTable) && rep.nutrientCompareTable.length > 0) {
+          html +=
+            '<details class="advanced-details" style="margin-top:12px;">' +
+              '<summary style="font-size:0.88rem;font-weight:800;">📊 展開營養數值比對與建議修改表（共 ' + rep.nutrientCompareTable.length + ' 項，完整版可點上方匯出 Excel）</summary>' +
+              '<div class="ration-table-wrap" style="margin-top:8px;"><table class="ration-table">' +
+                '<thead><tr><th>階段</th><th>指標</th><th>現行值</th><th>主標準區間</th><th>判定</th><th>建議目標值</th><th>調整說明</th></tr></thead><tbody>' +
+                rep.nutrientCompareTable.map(function (row) {
+                  const st = String(row.status || '');
+                  const stBadge = st === '正常' ? 'status-pill-ok' : (st === '注意' ? 'status-pill-warn' : 'status-pill-alert');
+                  return '<tr>' +
+                    '<td><strong>' + escapeHtml(row.stage || '') + '</strong></td>' +
+                    '<td>' + escapeHtml((row.metric || '') + (row.unit ? ' (' + row.unit + ')' : '')) + '</td>' +
+                    '<td>' + escapeHtml(row.currentVal || '') + '</td>' +
+                    '<td>' + escapeHtml(row.standardVal || '') + '</td>' +
+                    '<td><span class="badge ' + stBadge + '">' + escapeHtml(st || '檢核') + '</span></td>' +
+                    '<td style="color:var(--accent);font-weight:700;">' + escapeHtml(row.targetVal || '') + '</td>' +
+                    '<td>' + escapeHtml(row.actionNote || '') + '</td>' +
+                  '</tr>';
+                }).join('') +
+              '</tbody></table></div>' +
+            '</details>';
+        }
 
         if (Array.isArray(rep.metricsCheck) && rep.metricsCheck.length > 0) {
           html += '<h4 style="margin:12px 0 4px;font-size:0.9rem;font-weight:800;">營養指標檢核</h4><div class="ration-metric-grid">';
@@ -4199,33 +4342,114 @@
         scc: !isFarmMode ? document.getElementById('manualScc').value.trim() : '',
         rationText: document.getElementById('rationExtraInput').value.trim(),
         focusGoal: document.getElementById('rationFocusGoal').value.trim(),
+        bucketKg: document.getElementById('rationBucketKgInput') ? document.getElementById('rationBucketKgInput').value.trim() : '200',
+        feedingNotes: document.getElementById('rationFeedingNotesInput') ? document.getElementById('rationFeedingNotesInput').value.trim() : '',
         includePhotos: document.getElementById('rationIncludePhotos') ? document.getElementById('rationIncludePhotos').checked : false,
         useWebSearch: document.getElementById('rationUseWeb') ? document.getElementById('rationUseWeb').checked : true
       };
 
+      state.rationWarning = '';
+      state.rationLastExport = null;
+
       if (btn) {
         btn.disabled = true;
-        btn.textContent = '🧪 AI 配方師體檢中（知識庫＋權威查證）...';
+        btn.textContent = '🧪 AI 配方師體檢中（彭博主標準＋實測採食＋比對表）...';
       }
 
       google.script.run
         .withSuccessHandler(function (res) {
-          if (btn) { btn.disabled = false; btn.textContent = '🧪 執行 AI 配方深度體檢'; }
+          if (btn) { btn.disabled = false; btn.textContent = '🧪 執行 AI 配方深度體檢（含實測採食與比對表）'; }
           if (!res || !res.success) {
             showToast((res && res.error) || '配方診斷失敗', 'error');
             return;
           }
           state.rationReport = res.report;
           state.rationReportFarm = res.farmName;
+          state.rationWarning = res.warning || '';
           renderRationStudio();
           if (res.warning) showToast(res.warning, 'error');
-          else showToast('已完成配方深度體檢');
+          else showToast('已完成配方深度體檢，可點上方「匯出比對 Excel」');
         })
         .withFailureHandler(function (err) {
-          if (btn) { btn.disabled = false; btn.textContent = '🧪 執行 AI 配方深度體檢'; }
+          if (btn) { btn.disabled = false; btn.textContent = '🧪 執行 AI 配方深度體檢（含實測採食與比對表）'; }
           showToast('配方診斷錯誤：' + (err && err.message ? err.message : err), 'error');
         })
         .diagnoseRationWithAi(payload);
+    }
+
+    function handleSaveFeedingSettings(btnEl) {
+      if (!state.rationFarmName) return;
+      const bucketKg = document.getElementById('rationBucketKgInput') ? document.getElementById('rationBucketKgInput').value.trim() : '200';
+      const feedingNotes = document.getElementById('rationFeedingNotesInput') ? document.getElementById('rationFeedingNotesInput').value.trim() : '';
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = '儲存中...'; }
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (btnEl) { btnEl.disabled = false; btnEl.textContent = '💾 儲存為本牧場預設'; }
+          if (!res || !res.success) {
+            showToast((res && res.error) || '儲存失敗', 'error');
+            return;
+          }
+          applyServerPayload(res);
+          renderRationStudio();
+          showToast('已儲存本牧場山貓單斗重與拌料撥料備註');
+        })
+        .withFailureHandler(function (err) {
+          if (btnEl) { btnEl.disabled = false; btnEl.textContent = '💾 儲存為本牧場預設'; }
+          showToast('儲存失敗：' + (err && err.message ? err.message : err), 'error');
+        })
+        .saveFarmFeedingSettings({
+          farmName: state.rationFarmName,
+          bucketKg: bucketKg,
+          feedingNotes: feedingNotes
+        });
+    }
+
+    function handleExportRationExcel(btnEl) {
+      if (!state.rationReport) return;
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = '📥 產出 Excel 並存進 Drive...'; }
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (btnEl) { btnEl.disabled = false; btnEl.textContent = '📥 匯出比對 Excel（下載＋存 Drive）'; }
+          if (!res || !res.success) {
+            showToast((res && res.error) || '匯出 Excel 失敗', 'error');
+            return;
+          }
+          state.rationLastExport = {
+            fileName: res.fileName,
+            driveUrl: res.driveUrl,
+            folderName: res.folderName
+          };
+          if (res.base64Xlsx) {
+            try {
+              const binStr = atob(res.base64Xlsx);
+              const bytes = new Uint8Array(binStr.length);
+              for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+              const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = res.fileName || '配方比對與修改建議.xlsx';
+              document.body.appendChild(a);
+              a.click();
+              setTimeout(function () {
+                a.remove();
+                URL.revokeObjectURL(url);
+              }, 800);
+            } catch (dlErr) {
+              console.warn('本地下載略過：', dlErr);
+            }
+          }
+          renderRationStudio();
+          showToast('已下載 Excel 並存進 Google Drive「' + (res.folderName || '') + '」');
+        })
+        .withFailureHandler(function (err) {
+          if (btnEl) { btnEl.disabled = false; btnEl.textContent = '📥 匯出比對 Excel（下載＋存 Drive）'; }
+          showToast('匯出錯誤：' + (err && err.message ? err.message : err), 'error');
+        })
+        .exportRationReportToExcel({
+          farmName: state.rationReportFarm || state.rationFarmName || '牧場',
+          report: state.rationReport
+        });
     }
 
     function handleSaveRationQuickSug(idx, btnEl) {
