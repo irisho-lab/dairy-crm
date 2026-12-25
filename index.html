@@ -2947,6 +2947,7 @@
       rationReportFarm: '',
       rationWarning: '',
       rationLastExport: null,
+      rationChatHistory: [],
 
       // Record form state
       selectedHerds: new Set(['小牛']),
@@ -4321,9 +4322,75 @@
           html += '<div style="margin-top:12px;font-size:0.76rem;color:var(--text-muted);line-height:1.5;">📚 參考依據：' + escapeHtml(rep.references.join(' ｜ ')) + '</div>';
         }
         html += '</div>';
+
+        // ===== 配方診斷專屬：AI 配方試算與追問區 =====
+        const rationChats = Array.isArray(state.rationChatHistory) ? state.rationChatHistory : [];
+        const canSaveToFarm = state.farms.some(function (f) { return f.farmName === state.rationReportFarm; });
+        const rationQuickChips = [
+          '若高產增 +1kg DMI，建議補哪種原料組合最平衡？',
+          '如何在不壓低 fNDF 下拉升粗蛋白與蛋胺酸（MP-Met）？',
+          '依目前的實測 DMI 與撥料誤差，各區拌料頭數該怎麼微調？',
+          '這份配方最需要優先調整的 2 個原料項目是什麼？'
+        ];
+
+        html +=
+          '<div class="ai-chat-card" id="rationChatCard" style="margin-top:16px;">' +
+            '<div class="ai-chat-header">' +
+              '<h3 style="margin:0;font-size:0.98rem;font-weight:800;">💬 配方試算與 AI 追問討論區</h3>' +
+              (rationChats.length > 0
+                ? '<button type="button" class="btn btn-ghost btn-xs" onclick="handleClearRationChat()">清空討論</button>'
+                : '') +
+            '</div>' +
+            '<div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:10px;">已自動帶入上方完整體檢報告（各階段實測 DMI、營養比對表、拌料備註）與彭博主標準，可直接試算原料加減方案並比較效果。</div>';
+
+        if (rationChats.length > 0) {
+          html += '<div class="ai-chat-list" id="rationChatList">';
+          rationChats.forEach(function (c, msgIdx) {
+            const isUser = c.role === 'user';
+            html += '<div class="ai-chat-bubble ' + (isUser ? 'user' : 'ai') + '">';
+            html += '<div>' + escapeHtml(c.content) + '</div>';
+            if (!isUser && canSaveToFarm && Array.isArray(c.suggestedActions) && c.suggestedActions.length > 0) {
+              html += '<div class="ai-chat-actions-box">';
+              html += '<div style="font-size:0.75rem;font-weight:700;color:var(--accent);">一鍵存回「' + escapeHtml(state.rationReportFarm) + ' → 建議」：</div>';
+              c.suggestedActions.forEach(function (act, actIdx) {
+                html +=
+                  '<div class="ai-chat-action-row">' +
+                    '<div style="flex:1;min-width:0;">' +
+                      '<span class="badge" style="margin-right:5px;">' + escapeHtml(act.category || '配方調整') + '</span>' +
+                      '<strong>' + escapeHtml(act.title || '') + '</strong>' +
+                    '</div>' +
+                    '<button type="button" class="btn-track-sug" onclick="handlePromoteRationChatAction(' + msgIdx + ',' + actIdx + ', this)">＋ 轉存建議</button>' +
+                  '</div>';
+              });
+              html += '</div>';
+            }
+            html += '<div class="ai-chat-meta">';
+            html += '<span>' + (isUser ? '顧問試算提問' : 'AI 配方師') + (c.createdAt ? ' · ' + escapeHtml(c.createdAt) : '') + '</span>';
+            if (!isUser && c.sourceLabel) html += '<span>｜' + escapeHtml(c.sourceLabel) + '</span>';
+            html += '</div>';
+            html += '</div>';
+          });
+          html += '</div>';
+        }
+
+        html +=
+            '<div class="ai-quick-prompts">' +
+              rationQuickChips.map(function (q) {
+                return '<button type="button" class="ai-prompt-chip" onclick="fillRationChatChip(\'' + escapeHtml(q) + '\')">' + escapeHtml(q) + '</button>';
+              }).join('') +
+            '</div>' +
+            '<form class="ai-chat-form" onsubmit="handleAskRationFollowup(event)">' +
+              '<div class="ai-chat-input-row">' +
+                '<textarea id="rationChatInput" class="textarea" placeholder="例如：高產配方預計增加 1 kg DMI，百慕達 +0.5 kg 配豆殼 +0.5 kg 或是配燕麥 +0.5 kg，哪個比較適合？" required></textarea>' +
+                '<button type="submit" id="sendRationChatBtn" class="btn btn-primary" style="white-space:nowrap;height:46px;">送出試算</button>' +
+              '</div>' +
+            '</form>' +
+          '</div>';
       }
 
       container.innerHTML = html;
+      const rChatList = document.getElementById('rationChatList');
+      if (rChatList) rChatList.scrollTop = rChatList.scrollHeight;
     }
 
     function handleRunRationDiagnosis(event) {
@@ -4366,6 +4433,7 @@
           state.rationReport = res.report;
           state.rationReportFarm = res.farmName;
           state.rationWarning = res.warning || '';
+          state.rationChatHistory = [];
           renderRationStudio();
           if (res.warning) showToast(res.warning, 'error');
           else showToast('已完成配方深度體檢，可點上方「匯出比對 Excel」');
@@ -4477,6 +4545,98 @@
           note: qs.note || '',
           priority: Boolean(qs.priority),
           followUpDays: qs.followUpDays || 14
+        });
+    }
+
+    function fillRationChatChip(text) {
+      const el = document.getElementById('rationChatInput');
+      if (!el) return;
+      el.value = text;
+      el.focus();
+    }
+
+    function handleClearRationChat() {
+      state.rationChatHistory = [];
+      renderRationStudio();
+    }
+
+    function handleAskRationFollowup(event) {
+      event.preventDefault();
+      const inputEl = document.getElementById('rationChatInput');
+      const btnEl = document.getElementById('sendRationChatBtn');
+      const question = inputEl ? inputEl.value.trim() : '';
+      if (!question || !state.rationReport) return;
+
+      const useWebSearch = document.getElementById('rationUseWeb') ? document.getElementById('rationUseWeb').checked : false;
+      const nowTime = new Date().toTimeString().slice(0, 5);
+      const prevHistory = (state.rationChatHistory || []).slice(-6).map(function (c) {
+        return { role: c.role, content: c.content };
+      });
+
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = '試算中...'; }
+      if (inputEl) inputEl.disabled = true;
+
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (btnEl) { btnEl.disabled = false; btnEl.textContent = '送出試算'; }
+          if (inputEl) inputEl.disabled = false;
+          if (!res || !res.success) {
+            showToast((res && res.error) || '配方試算失敗', 'error');
+            return;
+          }
+          state.rationChatHistory = (state.rationChatHistory || []).concat([
+            { role: 'user', content: question, createdAt: nowTime },
+            {
+              role: 'ai',
+              content: res.answer || '',
+              sourceLabel: res.sourceLabel || '',
+              suggestedActions: Array.isArray(res.suggestedActions) ? res.suggestedActions : [],
+              createdAt: new Date().toTimeString().slice(0, 5)
+            }
+          ]);
+          renderRationStudio();
+          showToast('AI 配方師已完成試算回覆');
+        })
+        .withFailureHandler(function (err) {
+          if (btnEl) { btnEl.disabled = false; btnEl.textContent = '送出試算'; }
+          if (inputEl) inputEl.disabled = false;
+          showToast('配方試算錯誤：' + (err && err.message ? err.message : err), 'error');
+        })
+        .askRationFollowupAi({
+          farmName: state.rationReportFarm || state.rationFarmName || '配方體檢',
+          report: state.rationReport,
+          question: question,
+          history: prevHistory,
+          useWebSearch: useWebSearch
+        });
+    }
+
+    function handlePromoteRationChatAction(msgIdx, actIdx, btnEl) {
+      const msg = state.rationChatHistory && state.rationChatHistory[msgIdx];
+      const act = msg && msg.suggestedActions ? msg.suggestedActions[actIdx] : null;
+      if (!act || !state.rationReportFarm) return;
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = '儲存中...'; }
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (btnEl) { btnEl.disabled = false; btnEl.textContent = '已轉存 ✓'; }
+          if (!res || !res.success) {
+            showToast((res && res.error) || '轉存失敗', 'error');
+            return;
+          }
+          applyServerPayload(res);
+          showToast('已存回「' + state.rationReportFarm + ' → 建議」');
+        })
+        .withFailureHandler(function (err) {
+          if (btnEl) { btnEl.disabled = false; btnEl.textContent = '＋ 轉存建議'; }
+          showToast('轉存失敗：' + (err && err.message ? err.message : err), 'error');
+        })
+        .addFarmSuggestion({
+          farmName: state.rationReportFarm,
+          category: act.category || '配方調整',
+          title: act.title || '',
+          note: act.note || '',
+          priority: Boolean(act.priority),
+          followUpDays: act.followUpDays || 14
         });
     }
 
